@@ -1,0 +1,14 @@
+venv/
+.venv/
+
+*.session
+*.session-journal
+
+*.db
+*.sqlite3
+
+.git/
+.env
+
+__pycache__/
+*.pyc

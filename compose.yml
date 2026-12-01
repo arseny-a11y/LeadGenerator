@@ -1,0 +1,10 @@
+services:
+  lead_bot:
+    build: .
+    container_name: lead_bot
+    restart: unless-stopped
+    env_file:
+      - config/.env
+    volumes:
+      - ./database/database.db:/lead_bot/database/database.db
+      - ./leadsearching/telethon.session:/lead_bot/session/telethon.session
