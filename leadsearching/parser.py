@@ -1,12 +1,88 @@
 from telethon import TelegramClient, events
+from telethon import utils
 from config.config import KEYWORDS, STOP_WORDS
 from leadsearching.filters import is_lead_message
 from database.save_leads import save_leads
 from aiogram import Bot
 from html import escape
+from telethon.errors import (
+    ChannelPrivateError,
+    FloodWaitError,
+    UsernameInvalidError,
+    UsernameNotOccupiedError,
+)
+from leadsearching.exceptions import (
+    AddChatError,
+    InvalidChatFormatError,
+    ChatAlreadyExistsError,
+    ChatNotFoundError,
+    ChatFloodWaitError
+)
+
+
+#изменять ссылки на каналы, останавливать, запускать мониторинг 
+class ParserManager:
+    def __init__(self, client: TelegramClient):
+        self.client = client
+        self.chats: list[str | int] | None = []
+        self.is_running: bool = False
+
+    def start_monitor(self) -> bool:
+        if self.is_running:
+            return False #"Мониторинг уже активно фильтрует сообщения в чатах 🟡"
+        
+        self.is_running = True
+        return True #"Мониторинг чатов успешно запущен 🟢"
+    
+    def stop_monitor(self) -> bool:
+        if not self.is_running:
+            return False #"Мониторинг не был запущен 🔴"
+
+        self.is_running = False
+        return True #"Мониторинг успешно остановлен 🔴"
+    
+    async def add_chat(self, chat: str) -> bool:
+        clean_chat = str(chat.lower().strip())
+
+        if clean_chat.startswith("@"):
+            chat_normalized = clean_chat[1:]
+            if not chat_normalized:
+                raise InvalidChatFormatError() #"Пожалуйста, введите полный @username канала 🔴"
+
+        elif clean_chat.startswith("-"):
+            try:
+                chat_normalized = int(clean_chat)
+            except ValueError:
+                raise InvalidChatFormatError() #"Пожалуйста, введите числовой ID канала 🔴"
+        else:
+            raise InvalidChatFormatError() #"Пожалуйста, введите @username канала, вместе с '@' или отправьте ID канала (-100..)"
+        
+        # if chat_normalized in self.chats:
+        #     raise ChatAlreadyExistsError() #"Данный чат уже активно отслеживается 🟡"
+
+        try:
+            entity = await self.client.get_entity(chat_normalized)
+        except (
+            UsernameNotOccupiedError,
+            UsernameInvalidError,
+            ChannelPrivateError,
+            ValueError,
+        ) as exc:
+            raise ChatNotFoundError() from exc #"Введенный канал невалиден, попробуйте снова 🔴"
+        except FloodWaitError as exc:
+            raise ChatFloodWaitError(exc.seconds) from exc #f"Кол-во запросов превышено, подождите: {exc.seconds} сек."
+
+        channel_id = utils.get_peer_id(entity)
+        if channel_id in self.chats:
+            raise ChatAlreadyExistsError()
+
+        self.chats.append(channel_id)
+        return True
+
 
 class GroupParser:
-    def __init__(self, client: TelegramClient, bot: Bot, chat_id: int, chats: list[int | str] | None = None) -> None:
+    def __init__(self, manager: ParserManager, client: TelegramClient, bot: Bot, chat_id: int, chats: list[int | str] | None = None) -> None:
+        self.manager = manager
         self.client = client
         self.bot = bot
         self.chat_id = chat_id
@@ -28,16 +104,11 @@ class GroupParser:
         safe_username = sender_username if sender_username else "без username"
         safe_keyword = escape(matched_keyword)
 
-        message_url = ""
-        if str(lead_chat_id).startswith("-"): 
-            message_url = f'🔗 <a href="https://t.me/{lead_chat_id}/{message_id}">Открыть сообщение</a>\n'
-
         message_text = (
             "🔥 <b>Новый лид!</b>\n\n"
             f"💬 <b>Чат:</b> {safe_title}\n"
             f"👤 <b>Отправитель:</b> {safe_username} (<code>{sender_id}</code>)\n"
             f"🔑 <b>Ключ:</b> <code>{safe_keyword}</code>\n"
-            f"{message_url}\n"
             f"📝 <b>Текст:</b>\n<blockquote>{safe_text}</blockquote>"
         )
 
@@ -49,9 +120,19 @@ class GroupParser:
         )
     def register(self) -> None:
 
-        @self.client.on(events.NewMessage(chats=self.chats))
+        @self.client.on(events.NewMessage())
         async def handle_new_message(event: events.NewMessage.Event) -> None:
+            # Проверяем, включён ли мониторинг вообще
+            if not self.manager.is_running:
+                return
+
+            # Проверяем, входит ли чат сообщения в актуальный self.chats
+            if event.chat_id not in self.manager.chats:
+                return
+            
             text = event.raw_text
+            if not text:
+                return
 
             status, matched_keyword = is_lead_message(text, KEYWORDS, STOP_WORDS)
             if not status:
@@ -91,3 +172,4 @@ class GroupParser:
                 text=text,
                 matched_keyword=matched_keyword,
             )
+

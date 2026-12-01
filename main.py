@@ -4,6 +4,7 @@ from database.database import init_db
 from bot.handlers.sender_leads import leads_router
 from leadsearching.parser import GroupParser
 from leadsearching.client import TelegramParserClient
+from leadsearching.parser import ParserManager
 import asyncio
 import logging
 
@@ -26,7 +27,8 @@ async def main():
 
     chats = [settings.USERNAME_CHANNEL]
 
-    parser = GroupParser(client=client, bot=bot, chat_id=5265247476, chats=chats)
+    manager = ParserManager(client=client)
+    parser = GroupParser(manager=manager, client=client, bot=bot, chat_id=5265247476, chats=chats)
     lead = parser.register()
     
     print("Мониторинг чатов запущен")
