@@ -16,7 +16,7 @@ async def main():
     dp = Dispatcher()
 
     await init_db()
-    dp.include_router(leads_router)
+    
 
     tg_client = TelegramParserClient(
             api_id=settings.API_ID,
@@ -25,11 +25,13 @@ async def main():
     
     client = await tg_client.connect()
 
-    chats = [settings.USERNAME_CHANNEL]
 
     manager = ParserManager(client=client)
-    parser = GroupParser(manager=manager, client=client, bot=bot, chat_id=5265247476, chats=chats)
+    parser = GroupParser(manager=manager, client=client, bot=bot, chat_id=settings.ADMIN_ID)
     lead = parser.register()
+
+    dp["manager"] = manager
+    dp.include_router(leads_router)
     
     print("Мониторинг чатов запущен")
     

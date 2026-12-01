@@ -3,14 +3,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     API_ID: int
     API_HASH: str
-    USERNAME_CHANNEL: str
     TOKEN: str
+    ADMIN_ID: int
     
     @property
     def database_url_aiosqlite(self) -> str:
         return "sqlite+aiosqlite:///database/database.db"
     
-    model_config = SettingsConfigDict(env_file="config/.env",extra="ignore")
+    model_config = SettingsConfigDict(env_file="config/.env", extra="ignore")
 
 settings = Settings()
 

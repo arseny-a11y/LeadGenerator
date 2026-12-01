@@ -6,6 +6,7 @@ from database.save_leads import save_leads
 from aiogram import Bot
 from html import escape
 from telethon.errors import (
+    ChatIdInvalidError,
     ChannelPrivateError,
     FloodWaitError,
     UsernameInvalidError,
@@ -56,9 +57,6 @@ class ParserManager:
                 raise InvalidChatFormatError() #"Пожалуйста, введите числовой ID канала 🔴"
         else:
             raise InvalidChatFormatError() #"Пожалуйста, введите @username канала, вместе с '@' или отправьте ID канала (-100..)"
-        
-        # if chat_normalized in self.chats:
-        #     raise ChatAlreadyExistsError() #"Данный чат уже активно отслеживается 🟡"
 
         try:
             entity = await self.client.get_entity(chat_normalized)
@@ -66,6 +64,7 @@ class ParserManager:
             UsernameNotOccupiedError,
             UsernameInvalidError,
             ChannelPrivateError,
+            ChatIdInvalidError,
             ValueError,
         ) as exc:
             raise ChatNotFoundError() from exc #"Введенный канал невалиден, попробуйте снова 🔴"
@@ -79,14 +78,22 @@ class ParserManager:
         self.chats.append(channel_id)
         return True
 
+    def clear_chats(self):
+        if not self.chats:
+            return False
+
+        if self.is_running:
+            self.stop_monitor()
+
+        self.chats.clear()
+        return True
 
 class GroupParser:
-    def __init__(self, manager: ParserManager, client: TelegramClient, bot: Bot, chat_id: int, chats: list[int | str] | None = None) -> None:
+    def __init__(self, manager: ParserManager, client: TelegramClient, bot: Bot, chat_id: int) -> None:
         self.manager = manager
         self.client = client
         self.bot = bot
         self.chat_id = chat_id
-        self.chats = chats
 
     async def _send_leads(
             self,
