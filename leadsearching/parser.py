@@ -51,12 +51,14 @@ class ParserManager:
                 raise InvalidChatFormatError() #"Пожалуйста, введите полный @username канала 🔴"
 
         elif clean_chat.startswith("-"):
-            try:
+            digits = clean_chat[1:]
+
+            if not digits.isdigit():
+                raise InvalidChatFormatError()
+            if not digits.startswith("100"):
+                chat_normalized = int(f"-100{digits}")
+            else:
                 chat_normalized = int(clean_chat)
-            except ValueError:
-                raise InvalidChatFormatError() #"Пожалуйста, введите числовой ID канала 🔴"
-        else:
-            raise InvalidChatFormatError() #"Пожалуйста, введите @username канала, вместе с '@' или отправьте ID канала (-100..)"
 
         try:
             entity = await self.client.get_entity(chat_normalized)
